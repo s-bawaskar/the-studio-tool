@@ -2,7 +2,7 @@
 
 Writes the upload text for an AI song or short film: **5 YouTube titles, a description and 10-15 hashtags**. You paste it into YouTube when you publish. It doesn't find or make videos.
 
-![screenshot](docs/screenshot.png) <!-- TODO: add a screenshot -->
+![screenshot](docs/screenshot.png)
 
 **Live demo:** https://studio.sarkaar.me
 
