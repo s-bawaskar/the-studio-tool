@@ -2,6 +2,7 @@
 // for AI songs and short films. Zero dependencies, Node 18+.
 const http = require('http');
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 
 // ---- tiny .env loader (no dotenv needed) ----
@@ -260,8 +261,31 @@ function mockOutput(i, ctx) {
 }
 
 // ---- Discord ----
-async function postDiscord(b) {
+// Only text this server generated can be posted, once each, so the public
+// endpoint can't be used to send arbitrary messages through the webhook.
+const issued = new Map();           // hash -> { exp, used }
+const ISSUE_TTL = 30 * 60_000;
+const digest = r => crypto.createHash('sha256').update(JSON.stringify([r.titles, r.description, r.hashtags])).digest('hex');
+function remember(r) {
+  const now = Date.now();
+  for (const [h, v] of issued) if (v.exp < now) issued.delete(h);
+  if (issued.size >= 2000) issued.delete(issued.keys().next().value);
+  issued.set(digest(r), { exp: now + ISSUE_TTL, used: false });
+}
+const discordHits = new Map();
+function discordLimited(ip) {
+  const now = Date.now();
+  const recent = (discordHits.get(ip) || []).filter(t => now - t < 3_600_000);
+  if (recent.length >= 5) { discordHits.set(ip, recent); return true; }
+  recent.push(now); discordHits.set(ip, recent); return false;
+}
+
+async function postDiscord(b, ip) {
   if (!DISCORD) throw new HttpError(404, 'Discord is not configured');
+  const rec = issued.get(digest({ titles: b.titles, description: b.description, hashtags: b.hashtags }));
+  if (!rec || rec.exp < Date.now()) throw new HttpError(400, 'This result has expired. Generate it again, then post.');
+  if (rec.used) throw new HttpError(409, 'Already posted to Discord.');
+  if (discordLimited(ip)) throw new HttpError(429, 'Discord post limit reached (5 per hour).');
   const titles = Array.isArray(b.titles) ? b.titles.slice(0, 5).map(t => String(t).slice(0, 100)) : [];
   if (!titles.length) throw new HttpError(400, 'Nothing to post');
   const desc = String(b.description || '').slice(0, 1500);
@@ -273,6 +297,7 @@ async function postDiscord(b) {
     signal: AbortSignal.timeout(8000),
   });
   if (!r.ok) throw new HttpError(502, 'Discord rejected the post');
+  rec.used = true;
 }
 
 // ---- static files ----
@@ -303,10 +328,11 @@ const server = http.createServer(async (req, res) => {
         throw new HttpError(429, 'Slow down a little. Try again in a minute.');
       }
       const body = await readJson(req, pathname === '/api/discord' ? 16 * 1024 : 8 * 1024);
-      if (pathname === '/api/discord') { await postDiscord(body); return send(res, 200, { ok: true }); }
+      if (pathname === '/api/discord') { await postDiscord(body, clientIp(req)); return send(res, 200, { ok: true }); }
       const input = validateInput(body);
       const ctx = input.url ? await youtubeContext(input.url) : null;
       const result = API_KEY ? await generate(input, ctx) : mockOutput(input, ctx);
+      remember(result);
       return send(res, 200, { ...result, demo: !API_KEY, context: ctx });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
