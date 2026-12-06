@@ -14,7 +14,10 @@ try {
 
 const PORT = Number(process.env.PORT) || 3000;
 const API_KEY = process.env.GEMINI_API_KEY || '';
-const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+// Models the UI may pick from. Override with GEMINI_MODELS=a,b,c
+const MODELS = [...new Set([DEFAULT_MODEL, ...(process.env.GEMINI_MODELS ||
+  'gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash').split(',').map(m => m.trim()).filter(Boolean)])];
 const DISCORD = process.env.DISCORD_WEBHOOK_URL || '';
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -29,7 +32,7 @@ const send = (res, code, obj) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
 };
-class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+class HttpError extends Error { constructor(status, msg, retryable = false) { super(msg); this.status = status; this.retryable = retryable; } }
 
 const hits = new Map();
 function rateLimited(ip) {
@@ -86,6 +89,8 @@ function validateInput(b) {
   if (!TYPES.includes(type)) throw new HttpError(400, 'Type must be "song" or "short film"');
   const tone = clean(b.tone, 20, 'Tone').toLowerCase();
   if (tone && !TONES.includes(tone)) throw new HttpError(400, `Tone must be one of: ${TONES.join(', ')}`);
+  const model = clean(b.model, 60, 'Model') || DEFAULT_MODEL;
+  if (!MODELS.includes(model)) throw new HttpError(400, 'Unknown model');
   return {
     topic: clean(b.topic, LIMITS.topic, 'Topic', true),
     type,
@@ -93,6 +98,7 @@ function validateInput(b) {
     tone,
     language: clean(b.language, LIMITS.language, 'Language') || 'English',
     url: clean(b.url, LIMITS.url, 'YouTube link'),
+    model,
   };
 }
 
@@ -175,8 +181,8 @@ function normalize(o) {
   return { titles: titles.slice(0, 5), description, hashtags };
 }
 
-async function callGemini(prompt) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`;
+async function callGemini(prompt, model) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const r = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
@@ -189,8 +195,9 @@ async function callGemini(prompt) {
   });
   if (!r.ok) {
     const body = await r.text().catch(() => '');
-    console.error('Gemini error', r.status, body.slice(0, 300));
-    if (r.status === 429) throw new HttpError(503, 'The AI is busy right now. Try again in a moment.');
+    console.error('Gemini error', model, r.status, body.slice(0, 300));
+    if (r.status === 429 || r.status === 503) throw new HttpError(503, 'The AI is busy right now. Try again in a moment.', true);
+    if (r.status === 404) throw new HttpError(502, `Model "${model}" is not available for this key.`, true);
     if (r.status === 400 || r.status === 403) throw new HttpError(502, 'The AI rejected the request. Check GEMINI_API_KEY and GEMINI_MODEL on the server.');
     throw new HttpError(502, 'The AI service had a problem. Try again.');
   }
@@ -202,11 +209,20 @@ async function callGemini(prompt) {
 
 async function generate(input, ctx) {
   const prompt = buildPrompt(input, ctx);
+  // Try the chosen model first; if it is busy or missing, fall back to the others.
+  const order = [input.model, ...MODELS.filter(m => m !== input.model)];
   let lastErr;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try { return normalize(parseModelJson(await callGemini(prompt))); }
-    catch (e) { if (e instanceof HttpError) throw e; lastErr = e; console.warn('bad model output, retrying:', e.message); }
+  for (const model of order) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { return { ...normalize(parseModelJson(await callGemini(prompt, model))), model }; }
+      catch (e) {
+        lastErr = e;
+        if (e instanceof HttpError) { if (e.retryable) break; throw e; }
+        console.warn(`bad output from ${model}, retrying:`, e.message);
+      }
+    }
   }
+  if (lastErr instanceof HttpError) throw lastErr;
   console.error('giving up:', lastErr?.message);
   throw new HttpError(502, 'The AI returned something unusable. Hit regenerate.');
 }
@@ -277,7 +293,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
   try {
     if (pathname === '/api/config' && req.method === 'GET') {
-      return send(res, 200, { demo: !API_KEY, discord: !!DISCORD, titleLimit: 100, limits: LIMITS });
+      return send(res, 200, { demo: !API_KEY, discord: !!DISCORD, titleLimit: 100, limits: LIMITS, models: MODELS, defaultModel: DEFAULT_MODEL });
     }
     if (pathname === '/api/generate' || pathname === '/api/discord') {
       if (req.method !== 'POST') throw new HttpError(405, 'Use POST');
@@ -300,4 +316,4 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`Studio Tool on http://localhost:${PORT}  [${API_KEY ? 'Gemini: ' + MODEL : 'DEMO MODE'}]`));
+server.listen(PORT, () => console.log(`Studio Tool on http://localhost:${PORT}  [${API_KEY ? 'Gemini: ' + MODELS.join(', ') : 'DEMO MODE'}]`));

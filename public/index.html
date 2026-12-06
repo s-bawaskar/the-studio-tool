@@ -124,6 +124,9 @@ footer{margin-top:40px;color:var(--mute);font-size:12.5px;text-align:center}
         </div>
       </div>
 
+      <label for="model">AI model</label>
+      <select id="model"></select>
+
       <label for="url">YouTube link <small>(optional, adds context)</small></label>
       <input id="url" maxlength="200" type="url" placeholder="https://youtu.be/…">
 
@@ -169,13 +172,13 @@ $('#type').addEventListener('click', e=>{
 $('#topic').addEventListener('input', e=>$('#tc').textContent = e.target.value.length+'/500');
 
 // --- config ---
-fetch('/api/config').then(r=>r.json()).then(c=>{ state.cfg=c; $('#demo').classList.toggle('on', c.demo); }).catch(()=>{});
+fetch('/api/config').then(r=>r.json()).then(c=>{ state.cfg=c; $('#demo').classList.toggle('on', c.demo); $('#model').innerHTML=(c.models||[]).map(m=>`<option${m===c.defaultModel?' selected':''}>${esc(m)}</option>`).join(''); if(c.demo) $('#model').disabled=true; }).catch(()=>{});
 
 // --- generate ---
 $('#form').addEventListener('submit', e=>{ e.preventDefault(); generate(); });
 
 async function generate(){
-  const body = { topic:$('#topic').value, type:state.type, tone:state.tone, mood:$('#mood').value, language:$('#lang').value, url:$('#url').value };
+  const body = { topic:$('#topic').value, type:state.type, tone:state.tone, mood:$('#mood').value, language:$('#lang').value, url:$('#url').value, model:$('#model').value||undefined };
   const btn=$('#go'); btn.disabled=true; btn.textContent='Writing…';
   $('#out').innerHTML = `<div class="status"><div class="spin"></div>Writing your upload text…</div>` +
     `<div class="sk"></div>`.repeat(5) + `<div class="sk tall"></div>`;
@@ -200,7 +203,7 @@ function render(errMsg){
   $('#out').innerHTML = `
     ${errMsg?`<div class="error"><b>Couldn't generate.</b> ${esc(errMsg)}</div>`:''}
     <div class="bar">
-      <span class="ctx">${d.context?`Using context from “${esc(d.context.title)}” by ${esc(d.context.author)}`:(d.demo?'Sample output (demo mode)':'')}</span>
+      <span class="ctx">${d.context?`Using context from “${esc(d.context.title)}” by ${esc(d.context.author)}`:(d.demo?'Sample output (demo mode)':'Written by '+esc(d.model||''))}</span>
       <button class="btn pri" id="all">Copy all</button>
       <button class="btn" id="regen">↻ Regenerate</button>
       ${state.cfg.discord?'<button class="btn" id="disc">Post to Discord</button>':''}
