@@ -26,7 +26,7 @@ Leave the key empty and it starts in demo mode.
 | Name | Required | Default | What it does |
 |---|---|---|---|
 | `GEMINI_API_KEY` | no | empty (demo mode) | Google AI Studio key. Server-side only. |
-| `GEMINI_MODEL` | no | `gemini-3.5-flash` | Default model |
+| `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Default model |
 | `GEMINI_MODELS` | no | 3.5 flash, 3.5 flash-lite, 3.1 flash-lite, 3.6-3.8 flash | Comma list shown in the model dropdown. Only these can be requested. If the chosen one is busy, the next is tried. |
 | `DISCORD_WEBHOOK_URL` | no | empty | Enables the Discord button |
 | `PORT` | no | `3000` | HTTP port |

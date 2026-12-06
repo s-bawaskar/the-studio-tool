@@ -14,7 +14,7 @@ try {
 
 const PORT = Number(process.env.PORT) || 3000;
 const API_KEY = process.env.GEMINI_API_KEY || '';
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 // Models the UI may pick from. Override with GEMINI_MODELS=a,b,c
 const MODELS = [...new Set([DEFAULT_MODEL, ...(process.env.GEMINI_MODELS ||
   'gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash').split(',').map(m => m.trim()).filter(Boolean)])];
