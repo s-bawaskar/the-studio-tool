@@ -137,7 +137,8 @@ function buildPrompt(i, ctx) {
     '',
     'Produce:',
     '- titles: exactly 5 YouTube titles, each 100 characters or fewer, SEO-friendly, each in a clearly different style (curiosity, keyword-first, emotional, bold claim, short and punchy). Put the main keyword near the start.',
-    '- description: the first 2 lines are a strong hook (that is all that shows before "Show more"), then a short body, then a credits placeholder like "Credits: [Creator] | Music: [Artist] | Tools: [AI tools used]", then a subscribe line. Plain text with line breaks.',
+    '- description: the first 2 lines are a strong hook (that is all that shows before "Show more"), then a short body, then a credits placeholder like "Credits: [Creator] | Music: [Artist] | Tools: [AI tools used]", then a subscribe line. Plain text. Separate the hook, body, credits and subscribe line with blank lines (use two newlines between them).',
+    `Rules: this is a ${i.type}, so never call it anything else (a song is not a film, a film is not a song). Do not invent URLs, channel names, links, stats or release dates. Leave credits as placeholders. Titles must be specific to the topic, not generic.`,
     '- hashtags: 10 to 15, each starting with #, no spaces inside, mix of broad and niche.',
   ].filter(x => x !== undefined && x !== false && x !== '').join('\n');
 }
