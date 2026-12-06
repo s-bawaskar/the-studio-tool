@@ -4,6 +4,8 @@ Writes the upload text for an AI song or short film: **5 YouTube titles, a descr
 
 ![screenshot](docs/screenshot.png) <!-- TODO: add a screenshot -->
 
+**Live demo:** https://studio.sarkaar.me
+
 ## Features
 - Song or short film, optional mood, tone (cinematic / hype / emotional / chill) and language
 - Titles with a live length counter (100 char limit), description with a 2-line hook, hashtag pills
@@ -49,7 +51,9 @@ docker build -t studio-tool .
 docker run -d --name studio-tool --restart unless-stopped \
   --env-file .env -p 127.0.0.1:3000:3000 studio-tool
 ```
-Then put HTTPS in front of it. The simplest way is Caddy:
+Bind to localhost (`-p 127.0.0.1:3000:3000`) and set `TRUST_PROXY=1` in `.env` when a proxy sits in front. The live demo runs this way behind nginx with a Let's Encrypt cert (`certbot --nginx -d studio.sarkaar.me`), proxying to `127.0.0.1:3000`.
+
+If the box has no proxy yet, the simplest way to get HTTPS is Caddy:
 ```
 # /etc/caddy/Caddyfile
 studio.yourdomain.com {
